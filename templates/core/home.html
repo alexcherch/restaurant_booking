@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Ресторан — бронирование столиков{% endblock %}
+
+{% block content %}
+    <section class="hero text-white">
+        <div class="container py-5">
+            <div class="row py-4 py-lg-5">
+                <div class="col-lg-8">
+                    <span class="badge rounded-pill text-bg-warning mb-3">
+                        Онлайн-бронирование столиков
+                    </span>
+                    <h1 class="display-4 fw-bold mb-3">Столик для особенного вечера</h1>
+                    <p class="lead mb-4">
+                        Уютная атмосфера, авторская кухня и внимание к каждой детали.
+                        Забронируйте столик онлайн и приходите в гости.
+                    </p>
+                    {% if user.is_authenticated %}
+                        <a href="{% url 'accounts:profile' %}" class="btn btn-warning btn-lg">
+                            Перейти в личный кабинет
+                        </a>
+                    {% else %}
+                        <a href="{% url 'accounts:register' %}" class="btn btn-warning btn-lg me-2">
+                            Зарегистрироваться
+                        </a>
+                        <a href="{% url 'accounts:login' %}" class="btn btn-outline-light btn-lg">
+                            Войти
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container py-5">
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5">Удобное бронирование</h2>
+                        <p class="text-muted mb-0">
+                            Выберите дату, время и подходящий столик — всё в несколько кликов.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5">Личный кабинет</h2>
+                        <p class="text-muted mb-0">
+                            Следите за статусами броней, изменяйте и отменяйте их в одном месте.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5">Забота о гостях</h2>
+                        <p class="text-muted mb-0">
+                            Мы подтверждаем бронирования и подскажем, если планы изменятся.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}

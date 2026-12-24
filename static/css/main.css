@@ -1,0 +1,39 @@
+:root {
+    --rb-bg: #faf7f2;
+    --rb-warm: #d97706;
+    --rb-dark: #2b1d14;
+}
+
+body {
+    background-color: var(--rb-bg);
+}
+
+.navbar-brand {
+    letter-spacing: 0.02em;
+}
+
+.hero {
+    background: linear-gradient(135deg, var(--rb-dark) 0%, #6b3f1d 55%, var(--rb-warm) 100%);
+}
+
+.hero .lead {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.card {
+    border-radius: 1rem;
+}
+
+.card-body h1,
+.card-body h2 {
+    color: var(--rb-dark);
+}
+
+.form-text ul {
+    margin-bottom: 0;
+    padding-left: 1.25rem;
+}
+
+footer {
+    margin-top: auto;
+}

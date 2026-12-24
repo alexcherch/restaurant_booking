@@ -1,11 +1,14 @@
 from django import forms
 from django.contrib.auth import password_validation
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.exceptions import ValidationError
+
+from core.forms import BootstrapFormMixin
 
 from .models import User
 
 
-class UserCreationForm(forms.ModelForm):
+class UserCreationForm(BootstrapFormMixin, forms.ModelForm):
     """Form for creating a user with email and password confirmation."""
 
     password1 = forms.CharField(
@@ -46,3 +49,27 @@ class UserCreationForm(forms.ModelForm):
         if commit:
             user.save()
         return user
+
+
+class EmailAuthenticationForm(BootstrapFormMixin, AuthenticationForm):
+    """Login form using email instead of username."""
+
+    username = forms.EmailField(
+        label="Email",
+        widget=forms.EmailInput(attrs={"autofocus": True, "autocomplete": "email"}),
+    )
+
+
+class ProfileForm(BootstrapFormMixin, forms.ModelForm):
+    """Form for editing the client's own profile."""
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "phone")
+        widgets = {
+            "phone": forms.TextInput(attrs={"placeholder": "+7 999 000-00-00"}),
+        }
+
+
+class StyledPasswordChangeForm(BootstrapFormMixin, PasswordChangeForm):
+    """Password change form with Bootstrap classes."""
