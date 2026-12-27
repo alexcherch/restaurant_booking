@@ -1,0 +1,20 @@
+<form method="post" action="{% url 'core:contacts' %}#contact-form" novalidate>
+    {% csrf_token %}
+    {{ form.website }}
+    {% include "includes/form_errors.html" with form=form %}
+    <div class="row g-3">
+        <div class="col-md-6">
+            {% include "includes/form_field.html" with field=form.name %}
+        </div>
+        <div class="col-md-6">
+            {% include "includes/form_field.html" with field=form.email %}
+        </div>
+        <div class="col-12">
+            {% include "includes/form_field.html" with field=form.phone %}
+        </div>
+        <div class="col-12">
+            {% include "includes/form_field.html" with field=form.message %}
+        </div>
+    </div>
+    <button type="submit" class="btn btn-warning">Отправить сообщение</button>
+</form>

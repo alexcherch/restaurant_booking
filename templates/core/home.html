@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Ресторан — бронирование столиков{% endblock %}
+{% block title %}{{ site_settings.restaurant_name }} — бронирование столиков{% endblock %}
 
 {% block content %}
     <section class="hero text-white">
@@ -10,11 +10,8 @@
                     <span class="badge rounded-pill text-bg-warning mb-3">
                         Онлайн-бронирование столиков
                     </span>
-                    <h1 class="display-4 fw-bold mb-3">Столик для особенного вечера</h1>
-                    <p class="lead mb-4">
-                        Уютная атмосфера, авторская кухня и внимание к каждой детали.
-                        Забронируйте столик онлайн и приходите в гости.
-                    </p>
+                    <h1 class="display-4 fw-bold mb-3">{{ site_settings.hero_title }}</h1>
+                    <p class="lead mb-4">{{ site_settings.hero_text }}</p>
                     {% if user.is_authenticated %}
                         <a href="{% url 'accounts:profile' %}" class="btn btn-warning btn-lg">
                             Перейти в личный кабинет
@@ -33,34 +30,99 @@
     </section>
 
     <section class="container py-5">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <h2 class="h1 mb-3">О ресторане</h2>
+                <div class="text-muted fs-5">
+                    {% if site_settings.about_history %}
+                        {{ site_settings.about_history|truncatewords:45 }}
+                    {% else %}
+                        Добро пожаловать в {{ site_settings.restaurant_name }}! Мы создаём атмосферу,
+                        в которой хочется задержаться: авторская кухня, внимательный сервис и уютные залы.
+                    {% endif %}
+                </div>
+                <a href="{% url 'core:about' %}" class="btn btn-outline-dark mt-3">Подробнее о нас</a>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h3 class="h5 mb-3">Часы работы</h3>
+                        <p class="mb-1">
+                            Ежедневно:
+                            <strong>
+                                {{ site_settings.working_hours_start|time:"H:i" }}–{{ site_settings.working_hours_end|time:"H:i" }}
+                            </strong>
+                        </p>
+                        <p class="text-muted mb-0">{{ site_settings.address }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container py-4">
+        <h2 class="h1 mb-4">Наши услуги</h2>
+        {% if services %}
+            <div class="row g-4">
+                {% for service in services %}
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card h-100 border-0 shadow-sm">
+                            <div class="card-body p-4">
+                                {% if service.icon %}
+                                    <div class="service-icon mb-3">{{ service.icon }}</div>
+                                {% endif %}
+                                <h3 class="h5">{{ service.title }}</h3>
+                                <p class="text-muted mb-0">{{ service.description|linebreaksbr }}</p>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border text-muted">
+                Информация об услугах скоро появится.
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="container py-5" id="contact">
         <div class="row g-4">
-            <div class="col-md-4">
-                <div class="card h-100 border-0 shadow-sm">
-                    <div class="card-body p-4">
-                        <h2 class="h5">Удобное бронирование</h2>
-                        <p class="text-muted mb-0">
-                            Выберите дату, время и подходящий столик — всё в несколько кликов.
-                        </p>
-                    </div>
-                </div>
+            <div class="col-lg-5">
+                <h2 class="h1 mb-3">Контакты</h2>
+                <ul class="list-group list-group-flush mb-3">
+                    <li class="list-group-item px-0">
+                        <span class="text-muted d-block small">Адрес</span>
+                        {{ site_settings.address }}
+                    </li>
+                    <li class="list-group-item px-0">
+                        <span class="text-muted d-block small">Телефон</span>
+                        <a href="tel:{{ site_settings.phone }}" class="text-decoration-none">
+                            {{ site_settings.phone }}
+                        </a>
+                    </li>
+                    <li class="list-group-item px-0">
+                        <span class="text-muted d-block small">Email</span>
+                        <a href="mailto:{{ site_settings.email }}" class="text-decoration-none">
+                            {{ site_settings.email }}
+                        </a>
+                    </li>
+                    <li class="list-group-item px-0">
+                        <span class="text-muted d-block small">Часы работы</span>
+                        Ежедневно {{ site_settings.working_hours_start|time:"H:i" }}–{{ site_settings.working_hours_end|time:"H:i" }}
+                    </li>
+                </ul>
+                {% if site_settings.map_url %}
+                    <a href="{{ site_settings.map_url }}" class="btn btn-outline-dark" target="_blank" rel="noopener">
+                        Открыть на карте
+                    </a>
+                {% endif %}
             </div>
-            <div class="col-md-4">
-                <div class="card h-100 border-0 shadow-sm">
-                    <div class="card-body p-4">
-                        <h2 class="h5">Личный кабинет</h2>
-                        <p class="text-muted mb-0">
-                            Следите за статусами броней, изменяйте и отменяйте их в одном месте.
-                        </p>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card h-100 border-0 shadow-sm">
-                    <div class="card-body p-4">
-                        <h2 class="h5">Забота о гостях</h2>
-                        <p class="text-muted mb-0">
-                            Мы подтверждаем бронирования и подскажем, если планы изменятся.
-                        </p>
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm" id="contact-form">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h4 mb-2">Обратная связь</h2>
+                        <p class="text-muted mb-4">Оставьте сообщение — мы свяжемся с вами.</p>
+                        {% include "includes/contact_form.html" with form=contact_form %}
                     </div>
                 </div>
             </div>

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Контакты — {{ site_settings.restaurant_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-header text-white">
+        <div class="container py-5">
+            <h1 class="display-5 fw-bold mb-2">Контакты</h1>
+            <p class="lead mb-0">Мы всегда рады ответить на ваши вопросы.</p>
+        </div>
+    </section>
+
+    <section class="container py-5">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h4 mb-4">Как с нами связаться</h2>
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item px-0">
+                                <span class="text-muted d-block small">Адрес</span>
+                                {{ site_settings.address }}
+                            </li>
+                            <li class="list-group-item px-0">
+                                <span class="text-muted d-block small">Телефон</span>
+                                <a href="tel:{{ site_settings.phone }}" class="text-decoration-none">
+                                    {{ site_settings.phone }}
+                                </a>
+                            </li>
+                            <li class="list-group-item px-0">
+                                <span class="text-muted d-block small">Email</span>
+                                <a href="mailto:{{ site_settings.email }}" class="text-decoration-none">
+                                    {{ site_settings.email }}
+                                </a>
+                            </li>
+                            <li class="list-group-item px-0">
+                                <span class="text-muted d-block small">Часы работы</span>
+                                Ежедневно {{ site_settings.working_hours_start|time:"H:i" }}–{{ site_settings.working_hours_end|time:"H:i" }}
+                            </li>
+                        </ul>
+                        {% if site_settings.map_url %}
+                            <a href="{{ site_settings.map_url }}" class="btn btn-outline-dark mt-3"
+                               target="_blank" rel="noopener">
+                                Открыть на карте
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm" id="contact-form">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h4 mb-2">Форма обратной связи</h2>
+                        <p class="text-muted mb-4">
+                            Напишите нам, и мы обязательно ответим в ближайшее время.
+                        </p>
+                        {% include "includes/contact_form.html" with form=form %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+{% endblock %}

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}О ресторане — {{ site_settings.restaurant_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-header text-white">
+        <div class="container py-5">
+            <h1 class="display-5 fw-bold mb-2">О ресторане</h1>
+            <p class="lead mb-0">История, философия и люди, которые создают атмосферу.</p>
+        </div>
+    </section>
+
+    <section class="container py-5">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h3 mb-3">История ресторана</h2>
+                        <div class="text-muted">
+                            {% if site_settings.about_history %}
+                                {{ site_settings.about_history|linebreaks }}
+                            {% else %}
+                                История ресторана скоро появится здесь.
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body p-4">
+                        <h2 class="h4 mb-3">Миссия</h2>
+                        <p class="text-muted mb-0">
+                            {% if site_settings.mission %}
+                                {{ site_settings.mission|linebreaksbr }}
+                            {% else %}
+                                Миссия ресторана скоро появится здесь.
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h4 mb-3">Ценности</h2>
+                        <p class="text-muted mb-0">
+                            {% if site_settings.values %}
+                                {{ site_settings.values|linebreaksbr }}
+                            {% else %}
+                                Ценности ресторана скоро появятся здесь.
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container py-4">
+        <h2 class="h1 mb-4">Наша команда</h2>
+        {% if team_members %}
+            <div class="row g-4">
+                {% for member in team_members %}
+                    <div class="col-sm-6 col-lg-4">
+                        <div class="card h-100 border-0 shadow-sm">
+                            {% if member.photo %}
+                                <img src="{{ member.photo.url }}" class="card-img-top team-photo"
+                                     alt="Фото: {{ member.name }}">
+                            {% else %}
+                                <div class="team-photo-placeholder">
+                                    {{ member.name|first }}
+                                </div>
+                            {% endif %}
+                            <div class="card-body p-4">
+                                <h3 class="h5 mb-1">{{ member.name }}</h3>
+                                <p class="text-warning fw-semibold mb-2">{{ member.position }}</p>
+                                {% if member.bio %}
+                                    <p class="text-muted mb-0">{{ member.bio|linebreaksbr }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border text-muted">
+                Информация о команде скоро появится.
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="container py-4">
+        <h2 class="h1 mb-4">Галерея</h2>
+        {% if gallery_images %}
+            <div class="row g-3">
+                {% for image in gallery_images %}
+                    <div class="col-6 col-md-4">
+                        <figure class="gallery-item mb-0">
+                            <img src="{{ image.image.url }}" class="gallery-img" alt="{{ image.caption|default:'Фото ресторана' }}"
+                                 loading="lazy">
+                            {% if image.caption %}
+                                <figcaption>{{ image.caption }}</figcaption>
+                            {% endif %}
+                        </figure>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border text-muted">
+                Фотографии ресторана скоро появятся.
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

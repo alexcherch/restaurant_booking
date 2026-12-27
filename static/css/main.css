@@ -20,6 +20,14 @@ body {
     color: rgba(255, 255, 255, 0.85);
 }
 
+.page-header {
+    background: linear-gradient(135deg, var(--rb-dark) 0%, #6b3f1d 100%);
+}
+
+.page-header .lead {
+    color: rgba(255, 255, 255, 0.8);
+}
+
 .card {
     border-radius: 1rem;
 }
@@ -27,6 +35,47 @@ body {
 .card-body h1,
 .card-body h2 {
     color: var(--rb-dark);
+}
+
+.service-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.75rem;
+    background-color: rgba(217, 119, 6, 0.12);
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.team-photo {
+    height: 260px;
+    object-fit: cover;
+}
+
+.team-photo-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 260px;
+    background: linear-gradient(135deg, #efe3d4, #d9bd9a);
+    color: var(--rb-dark);
+    font-size: 4rem;
+    font-weight: 700;
+}
+
+.gallery-img {
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+    border-radius: 1rem;
+}
+
+.gallery-item figcaption {
+    margin-top: 0.5rem;
+    color: #6c757d;
+    font-size: 0.9rem;
 }
 
 .form-text ul {

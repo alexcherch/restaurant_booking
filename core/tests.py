@@ -22,6 +22,120 @@ def test_home_page_renders(client):
 
 
 @pytest.mark.django_db
+def test_home_page_shows_settings_and_active_services(client):
+    settings = SiteSettings.load()
+    settings.restaurant_name = "Тестовый ресторан"
+    settings.save()
+    Service.objects.create(title="Банкеты", description="Проведём праздник", is_active=True)
+    Service.objects.create(title="Скрытая услуга", description="...", is_active=False)
+
+    response = client.get(reverse("core:home"))
+    content = response.content.decode()
+
+    assert response.status_code == 200
+    assert "Тестовый ресторан" in content
+    assert "Банкеты" in content
+    assert "Проведём праздник" in content
+    assert "Скрытая услуга" not in content
+    assert 'name="message"' in content
+
+
+@pytest.mark.django_db
+def test_about_page_shows_content_team_and_gallery(client):
+    settings = SiteSettings.load()
+    settings.about_history = "История нашего ресторана"
+    settings.mission = "Наша миссия"
+    settings.values = "Наши ценности"
+    settings.save()
+    TeamMember.objects.create(
+        name="Иван Петров",
+        position="Шеф-повар",
+        bio="Готовит с 2005 года",
+        is_active=True,
+    )
+    TeamMember.objects.create(name="Скрытый сотрудник", position="Стажёр", is_active=False)
+    GalleryImage.objects.create(image="gallery/hall.jpg", caption="Главный зал")
+
+    response = client.get(reverse("core:about"))
+    content = response.content.decode()
+
+    assert response.status_code == 200
+    assert "История нашего ресторана" in content
+    assert "Наша миссия" in content
+    assert "Наши ценности" in content
+    assert "Иван Петров" in content
+    assert "Шеф-повар" in content
+    assert "Скрытый сотрудник" not in content
+    assert "Главный зал" in content
+
+
+@pytest.mark.django_db
+def test_contacts_page_renders(client):
+    response = client.get(reverse("core:contacts"))
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Форма обратной связи" in content
+    assert 'name="email"' in content
+
+
+@pytest.mark.django_db
+def test_contact_form_creates_message_and_redirects(client):
+    response = client.post(
+        reverse("core:contacts"),
+        {
+            "name": "Анна",
+            "email": "anna@example.com",
+            "phone": "+79991234567",
+            "message": "Хочу забронировать столик у окна.",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse("core:contacts")
+    contact_message = ContactMessage.objects.get()
+    assert contact_message.name == "Анна"
+    assert contact_message.email == "anna@example.com"
+    assert contact_message.message == "Хочу забронировать столик у окна."
+    assert not contact_message.is_processed
+
+
+@pytest.mark.django_db
+def test_contact_form_rejects_invalid_data(client):
+    response = client.post(
+        reverse("core:contacts"),
+        {"name": "Анна", "email": "not-an-email", "message": ""},
+    )
+
+    assert response.status_code == 200
+    assert ContactMessage.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_contact_form_rejects_honeypot(client):
+    response = client.post(
+        reverse("core:contacts"),
+        {
+            "name": "Анна",
+            "email": "anna@example.com",
+            "message": "Привет",
+            "website": "spam-site.example",
+        },
+    )
+
+    assert response.status_code == 200
+    assert ContactMessage.objects.count() == 0
+    assert "проверка не пройдена" in response.content.decode()
+
+
+def test_health_endpoint(client):
+    response = client.get(reverse("core:health"))
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.django_db
 class TestSiteSettings:
     def test_load_creates_single_row_with_defaults(self):
         settings = SiteSettings.load()
