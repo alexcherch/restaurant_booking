@@ -1,8 +1,10 @@
 from django.conf import settings
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Func, Q, Value
 from django.utils import timezone
 
 
@@ -124,6 +126,23 @@ class Reservation(models.Model):
             models.CheckConstraint(
                 condition=Q(guests__gte=1),
                 name="reservation_guests_positive",
+            ),
+            ExclusionConstraint(
+                name="reservation_no_table_overlap",
+                expressions=[
+                    ("table", RangeOperators.EQUAL),
+                    (
+                        Func(
+                            F("start_at"),
+                            F("end_at"),
+                            Value("[)"),
+                            function="TSTZRANGE",
+                            output_field=DateTimeRangeField(),
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status__in=["pending", "confirmed"]),
             ),
         ]
 

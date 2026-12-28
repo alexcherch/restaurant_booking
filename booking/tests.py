@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -7,11 +7,30 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from core.models import SiteSettings
+
+from .forms import AvailableTablesForm, ReservationForm
 from .models import Reservation, Table, Zone
+from .services import (
+    BookingError,
+    build_reservation_interval,
+    cancel_reservation,
+    create_reservation,
+    get_available_tables,
+    get_time_slots,
+    update_reservation,
+    validate_reservation_interval,
+)
 
 User = get_user_model()
 
 pytestmark = pytest.mark.django_db
+
+
+def local_dt(days=1, hour=12, minute=0):
+    """Build a timezone-aware datetime in the project timezone."""
+    day = timezone.localdate() + timedelta(days=days)
+    return timezone.make_aware(datetime.combine(day, time(hour, minute)))
 
 
 @pytest.fixture
@@ -31,7 +50,7 @@ def user():
 
 @pytest.fixture
 def interval():
-    start = timezone.now() + timedelta(days=1)
+    start = local_dt(hour=12)
     return start, start + timedelta(hours=2)
 
 
@@ -193,3 +212,437 @@ class TestBookingAdmin:
         reservation.refresh_from_db()
         assert reservation.status == Reservation.Status.CANCELLED
         assert reservation.cancelled_at is not None
+
+
+class TestBookingServices:
+    def test_time_slots_follow_working_hours_and_step(self):
+        slots = get_time_slots()
+
+        assert slots[0] == time(10, 0)
+        assert slots[-1] == time(21, 0)
+        assert len(slots) == 23
+
+    def test_build_interval_uses_booking_duration(self):
+        date = timezone.localdate() + timedelta(days=1)
+
+        start_at, end_at = build_reservation_interval(date, time(12, 0))
+
+        assert timezone.localtime(start_at).time() == time(12, 0)
+        assert end_at - start_at == timedelta(minutes=120)
+
+    def test_validate_rejects_past_time(self):
+        start_at = local_dt(days=-1)
+        end_at = start_at + timedelta(hours=2)
+
+        with pytest.raises(BookingError, match="прошедшее"):
+            validate_reservation_interval(start_at, end_at)
+
+    def test_validate_rejects_outside_working_hours(self):
+        start_at = local_dt(hour=9)
+        end_at = start_at + timedelta(hours=2)
+
+        with pytest.raises(BookingError, match="работает"):
+            validate_reservation_interval(start_at, end_at)
+
+    def test_validate_rejects_too_far_future(self):
+        settings = SiteSettings.load()
+        start_at = local_dt(days=settings.max_booking_days + 1)
+        end_at = start_at + timedelta(hours=2)
+
+        with pytest.raises(BookingError, match="не более чем"):
+            validate_reservation_interval(start_at, end_at)
+
+    def test_validate_rejects_misaligned_start_time(self):
+        start_at = local_dt(hour=12, minute=15)
+        end_at = start_at + timedelta(hours=2)
+
+        with pytest.raises(BookingError, match="кратно"):
+            validate_reservation_interval(start_at, end_at)
+
+    def test_exclusion_constraint_blocks_overlapping_reservations(self, reservation, user):
+        overlapping_start = reservation.start_at + timedelta(minutes=30)
+        overlapping_end = reservation.end_at + timedelta(minutes=30)
+
+        with pytest.raises(IntegrityError):
+            with transaction.atomic():
+                Reservation.objects.create(
+                    user=user,
+                    table=reservation.table,
+                    start_at=overlapping_start,
+                    end_at=overlapping_end,
+                    guests=2,
+                )
+
+    def test_get_available_tables_excludes_busy_and_too_small_tables(self, user, zone, table):
+        second_table = Table.objects.create(zone=zone, number=2, capacity=4)
+        small_table = Table.objects.create(zone=zone, number=3, capacity=2)
+        start_at = local_dt(hour=12)
+        end_at = start_at + timedelta(hours=2)
+        Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        available = list(get_available_tables(start_at=start_at, end_at=end_at, guests=4))
+
+        assert second_table in available
+        assert table not in available
+        assert small_table not in available
+
+    def test_get_available_tables_allows_adjacent_interval(self, user, table):
+        start_at = local_dt(hour=12)
+        end_at = start_at + timedelta(hours=2)
+        Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        available = list(
+            get_available_tables(
+                start_at=end_at,
+                end_at=end_at + timedelta(hours=2),
+                guests=2,
+            )
+        )
+
+        assert table in available
+
+    def test_get_available_tables_filters_by_zone(self, zone, table):
+        other_zone = Zone.objects.create(name="Веранда")
+        veranda_table = Table.objects.create(zone=other_zone, number=10, capacity=4)
+        start_at = local_dt(hour=12)
+        end_at = start_at + timedelta(hours=2)
+
+        available = list(
+            get_available_tables(
+                start_at=start_at,
+                end_at=end_at,
+                guests=2,
+                zone=other_zone,
+            )
+        )
+
+        assert available == [veranda_table]
+
+    def test_create_reservation_success(self, user, table):
+        start_at = local_dt(hour=12)
+        end_at = start_at + timedelta(hours=2)
+
+        reservation = create_reservation(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=3,
+            comment="У окна",
+        )
+
+        assert reservation.status == Reservation.Status.PENDING
+        assert reservation.end_at == end_at
+        assert reservation.comment == "У окна"
+
+    def test_create_reservation_auto_confirms(self, user, table):
+        settings = SiteSettings.load()
+        settings.auto_confirm = True
+        settings.save()
+        start_at = local_dt(hour=12)
+
+        reservation = create_reservation(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=2),
+            guests=2,
+        )
+
+        assert reservation.status == Reservation.Status.CONFIRMED
+
+    def test_create_reservation_rejects_overlap(self, user, table):
+        start_at = local_dt(hour=12)
+        end_at = start_at + timedelta(hours=2)
+        create_reservation(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        with pytest.raises(BookingError, match="уже забронирован"):
+            create_reservation(
+                user=user,
+                table=table,
+                start_at=start_at + timedelta(minutes=30),
+                end_at=end_at + timedelta(minutes=30),
+                guests=2,
+            )
+
+        assert Reservation.objects.count() == 1
+
+    def test_create_reservation_rejects_guests_over_capacity(self, user, table):
+        start_at = local_dt(hour=12)
+
+        with pytest.raises(BookingError, match="Вместимость"):
+            create_reservation(
+                user=user,
+                table=table,
+                start_at=start_at,
+                end_at=start_at + timedelta(hours=2),
+                guests=5,
+            )
+
+    def test_create_reservation_rejects_inactive_table(self, user, table):
+        table.is_active = False
+        table.save(update_fields=["is_active"])
+        start_at = local_dt(hour=12)
+
+        with pytest.raises(BookingError, match="недоступен"):
+            create_reservation(
+                user=user,
+                table=table,
+                start_at=start_at,
+                end_at=start_at + timedelta(hours=2),
+                guests=2,
+            )
+
+    def test_create_reservation_enforces_active_limit(self, user, zone, table):
+        settings = SiteSettings.load()
+        settings.max_active_reservations = 1
+        settings.save()
+        second_table = Table.objects.create(zone=zone, number=2, capacity=4)
+        start_at = local_dt(hour=12)
+        create_reservation(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=2),
+            guests=2,
+        )
+
+        with pytest.raises(BookingError, match="активн"):
+            create_reservation(
+                user=user,
+                table=second_table,
+                start_at=start_at + timedelta(hours=4),
+                end_at=start_at + timedelta(hours=6),
+                guests=2,
+            )
+
+    def test_cancelled_reservation_does_not_block_slot(self, user, table, interval):
+        start_at, end_at = interval
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+            status=Reservation.Status.CANCELLED,
+        )
+
+        assert reservation.cancelled_at is not None
+        new_reservation = create_reservation(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        assert new_reservation.status == Reservation.Status.PENDING
+
+    def test_update_reservation_success(self, user, zone, table, interval):
+        start_at, end_at = interval
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+        other_table = Table.objects.create(zone=zone, number=2, capacity=6)
+        new_start = start_at + timedelta(hours=4)
+        new_end = new_start + timedelta(hours=2)
+
+        updated = update_reservation(
+            reservation,
+            table=other_table,
+            start_at=new_start,
+            end_at=new_end,
+            guests=4,
+            comment="Изменено",
+        )
+
+        assert updated.table == other_table
+        assert updated.start_at == new_start
+        assert updated.guests == 4
+        assert updated.comment == "Изменено"
+
+    def test_update_reservation_rejects_overlap(self, user, zone, table, interval):
+        start_at, end_at = interval
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+        other_table = Table.objects.create(zone=zone, number=2, capacity=4)
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        Reservation.objects.create(
+            user=other_user,
+            table=other_table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        with pytest.raises(BookingError, match="уже забронирован"):
+            update_reservation(
+                reservation,
+                table=other_table,
+                start_at=start_at,
+                end_at=end_at,
+                guests=2,
+            )
+
+    def test_update_reservation_respects_deadline(self, user, table):
+        start_at = timezone.now() + timedelta(hours=1)
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=2),
+            guests=2,
+        )
+        new_start = local_dt(hour=12)
+
+        with pytest.raises(BookingError, match="Изменение брони недоступно"):
+            update_reservation(
+                reservation,
+                table=table,
+                start_at=new_start,
+                end_at=new_start + timedelta(hours=2),
+                guests=2,
+            )
+
+    def test_cancel_reservation_success(self, user, table, interval):
+        start_at, end_at = interval
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+
+        cancelled = cancel_reservation(reservation)
+
+        assert cancelled.status == Reservation.Status.CANCELLED
+        assert cancelled.cancelled_at is not None
+
+        with pytest.raises(BookingError, match="активную бронь"):
+            cancel_reservation(cancelled)
+
+    def test_cancel_reservation_respects_deadline(self, user, table):
+        start_at = timezone.now() + timedelta(hours=1)
+        reservation = Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=2),
+            guests=2,
+        )
+
+        with pytest.raises(BookingError, match="Отменить бронь можно"):
+            cancel_reservation(reservation)
+
+
+class TestBookingForms:
+    def test_available_tables_form_computes_interval(self):
+        date = timezone.localdate() + timedelta(days=1)
+        form = AvailableTablesForm(
+            {
+                "date": date.isoformat(),
+                "start_time": "12:00",
+                "guests": 2,
+                "zone": "",
+            }
+        )
+
+        assert form.is_valid(), form.errors
+        assert timezone.localtime(form.cleaned_data["start_at"]).time() == time(12, 0)
+        assert form.cleaned_data["end_at"] - form.cleaned_data["start_at"] == timedelta(minutes=120)
+
+    def test_available_tables_form_rejects_too_far_date(self):
+        settings = SiteSettings.load()
+        date = timezone.localdate() + timedelta(days=settings.max_booking_days + 1)
+        form = AvailableTablesForm(
+            {
+                "date": date.isoformat(),
+                "start_time": "12:00",
+                "guests": 2,
+                "zone": "",
+            }
+        )
+
+        assert not form.is_valid()
+        assert "start_time" in form.errors
+
+    def test_reservation_form_valid(self, user, table):
+        date = timezone.localdate() + timedelta(days=1)
+        form = ReservationForm(
+            {
+                "date": date.isoformat(),
+                "start_time": "12:00",
+                "guests": 2,
+                "table": table.pk,
+                "comment": "У окна",
+            }
+        )
+
+        assert form.is_valid(), form.errors
+        assert form.cleaned_data["start_at"] == local_dt(hour=12)
+        assert form.instance.start_at == local_dt(hour=12)
+        assert form.instance.end_at == local_dt(hour=14)
+
+    def test_reservation_form_rejects_guests_over_capacity(self, user, table):
+        date = timezone.localdate() + timedelta(days=1)
+        form = ReservationForm(
+            {
+                "date": date.isoformat(),
+                "start_time": "12:00",
+                "guests": 5,
+                "table": table.pk,
+                "comment": "",
+            }
+        )
+
+        assert not form.is_valid()
+        assert "guests" in form.errors
+
+    def test_reservation_form_populates_initial_from_instance(self, reservation):
+        form = ReservationForm(instance=reservation)
+
+        assert form.fields["date"].initial == timezone.localtime(reservation.start_at).date()
+        assert form.fields["start_time"].initial == "12:00"
+
+    def test_reservation_form_excludes_inactive_tables(self, zone, table):
+        inactive_table = Table.objects.create(
+            zone=zone,
+            number=2,
+            capacity=4,
+            is_active=False,
+        )
+        form = ReservationForm()
+
+        assert table in form.fields["table"].queryset
+        assert inactive_table not in form.fields["table"].queryset
