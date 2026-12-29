@@ -154,6 +154,16 @@ class Reservation(models.Model):
         """Whether the reservation still occupies the table."""
         return self.status in self.ACTIVE_STATUSES
 
+    @property
+    def status_badge_class(self) -> str:
+        """Bootstrap badge class matching the reservation status."""
+        return {
+            self.Status.PENDING: "text-bg-warning",
+            self.Status.CONFIRMED: "text-bg-success",
+            self.Status.CANCELLED: "text-bg-secondary",
+            self.Status.COMPLETED: "text-bg-dark",
+        }.get(self.status, "text-bg-secondary")
+
     def clean(self) -> None:
         super().clean()
         errors = {}

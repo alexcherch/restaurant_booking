@@ -1,4 +1,5 @@
 from datetime import datetime, time, timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -646,3 +647,321 @@ class TestBookingForms:
 
         assert table in form.fields["table"].queryset
         assert inactive_table not in form.fields["table"].queryset
+
+
+class TestBookingViews:
+    def test_booking_create_requires_login(self, client):
+        response = client.get(reverse("booking:create"))
+
+        assert response.status_code == 302
+        assert reverse("accounts:login") in response.url
+
+    def test_booking_create_page_renders(self, client, user):
+        client.force_login(user)
+
+        response = client.get(reverse("booking:create"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Параметры бронирования" in content
+        assert 'name="start_time"' in content
+
+    def test_booking_create_redirects_to_available_tables(self, client, user):
+        client.force_login(user)
+        date = (timezone.localdate() + timedelta(days=1)).isoformat()
+
+        response = client.post(
+            reverse("booking:create"),
+            {"date": date, "start_time": "12:00", "guests": 2, "zone": ""},
+        )
+
+        assert response.status_code == 302
+        parsed = urlparse(response.url)
+        assert parsed.path == reverse("booking:available")
+        query = parse_qs(parsed.query)
+        assert query["date"] == [date]
+        assert query["start_time"] == ["12:00"]
+        assert query["guests"] == ["2"]
+
+    def test_available_tables_page_shows_free_tables_and_form(self, client, user, table):
+        client.force_login(user)
+        date = (timezone.localdate() + timedelta(days=1)).isoformat()
+
+        response = client.get(
+            reverse("booking:available"),
+            {"date": date, "start_time": "12:00", "guests": 2, "zone": ""},
+        )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Стол №1" in content
+        assert "Подтверждение брони" in content
+        assert "Забронировать столик" in content
+
+    def test_available_tables_page_redirects_on_invalid_query(self, client, user):
+        client.force_login(user)
+
+        response = client.get(reverse("booking:available"), {"date": "bad"})
+
+        assert response.status_code == 302
+        assert response.url == reverse("booking:create")
+
+    def test_available_tables_page_shows_notice_when_nothing_free(
+        self, client, user, table, interval
+    ):
+        start_at, end_at = interval
+        Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+        client.force_login(user)
+        date = timezone.localtime(start_at).date().isoformat()
+
+        response = client.get(
+            reverse("booking:available"),
+            {"date": date, "start_time": "12:00", "guests": 2, "zone": ""},
+        )
+
+        assert response.status_code == 200
+        assert "свободных столиков нет" in response.content.decode()
+
+    def test_create_reservation_from_available_page(self, client, user, table):
+        client.force_login(user)
+        date = (timezone.localdate() + timedelta(days=1)).isoformat()
+
+        response = client.post(
+            reverse("booking:available"),
+            {
+                "date": date,
+                "start_time": "12:00",
+                "guests": 2,
+                "zone": "",
+                "table": table.pk,
+                "comment": "У окна",
+            },
+        )
+
+        reservation = Reservation.objects.get()
+        assert response.status_code == 302
+        assert response.url == reverse("booking:detail", args=[reservation.pk])
+        assert reservation.user == user
+        assert reservation.table == table
+        assert reservation.comment == "У окна"
+        assert reservation.status == Reservation.Status.PENDING
+
+    def test_create_reservation_rejects_busy_table(self, client, user, table, interval):
+        start_at, end_at = interval
+        Reservation.objects.create(
+            user=user,
+            table=table,
+            start_at=start_at,
+            end_at=end_at,
+            guests=2,
+        )
+        client.force_login(user)
+        date = timezone.localtime(start_at).date().isoformat()
+
+        response = client.post(
+            reverse("booking:available"),
+            {
+                "date": date,
+                "start_time": "12:00",
+                "guests": 2,
+                "zone": "",
+                "table": table.pk,
+                "comment": "",
+            },
+        )
+
+        assert response.status_code == 200
+        assert Reservation.objects.count() == 1
+
+    def test_reservation_detail_requires_login(self, client, reservation):
+        response = client.get(reverse("booking:detail", args=[reservation.pk]))
+
+        assert response.status_code == 302
+        assert reverse("accounts:login") in response.url
+
+    def test_reservation_detail_shows_own_reservation(self, client, user, reservation):
+        client.force_login(user)
+
+        response = client.get(reverse("booking:detail", args=[reservation.pk]))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert f"Бронь №{reservation.pk}" in content
+        assert "Ожидает подтверждения" in content
+        assert "Изменить бронь" in content
+        assert "Отменить бронь" in content
+
+    def test_reservation_detail_hides_actions_for_cancelled(self, client, user, reservation):
+        reservation.status = Reservation.Status.CANCELLED
+        reservation.save()
+        client.force_login(user)
+
+        response = client.get(reverse("booking:detail", args=[reservation.pk]))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Отменено" in content
+        assert "Отменить бронь" not in content
+
+    def test_reservation_detail_is_forbidden_for_other_user(self, client, reservation):
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        client.force_login(other_user)
+
+        response = client.get(reverse("booking:detail", args=[reservation.pk]))
+
+        assert response.status_code == 404
+
+    def test_edit_reservation_get(self, client, user, reservation):
+        client.force_login(user)
+
+        response = client.get(reverse("booking:edit", args=[reservation.pk]))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Изменение брони" in content
+        assert "Сохранить изменения" in content
+
+    def test_edit_reservation_updates_fields(self, client, user, zone, table, reservation):
+        second_table = Table.objects.create(zone=zone, number=2, capacity=6)
+        client.force_login(user)
+        date = timezone.localtime(reservation.start_at).date().isoformat()
+
+        response = client.post(
+            reverse("booking:edit", args=[reservation.pk]),
+            {
+                "date": date,
+                "start_time": "14:00",
+                "guests": 4,
+                "table": second_table.pk,
+                "comment": "Перенесли на вечер",
+            },
+        )
+
+        assert response.status_code == 302
+        assert response.url == reverse("booking:detail", args=[reservation.pk])
+        reservation.refresh_from_db()
+        assert reservation.table == second_table
+        assert timezone.localtime(reservation.start_at).time() == time(14, 0)
+        assert reservation.end_at - reservation.start_at == timedelta(hours=2)
+        assert reservation.guests == 4
+        assert reservation.comment == "Перенесли на вечер"
+
+    def test_edit_reservation_rejects_overlap(self, client, user, zone, table, reservation):
+        second_table = Table.objects.create(zone=zone, number=2, capacity=4)
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        Reservation.objects.create(
+            user=other_user,
+            table=second_table,
+            start_at=reservation.start_at,
+            end_at=reservation.end_at,
+            guests=2,
+        )
+        client.force_login(user)
+        date = timezone.localtime(reservation.start_at).date().isoformat()
+
+        response = client.post(
+            reverse("booking:edit", args=[reservation.pk]),
+            {
+                "date": date,
+                "start_time": "12:00",
+                "guests": 2,
+                "table": second_table.pk,
+                "comment": "",
+            },
+        )
+
+        assert response.status_code == 200
+        assert "уже забронирован" in response.content.decode()
+        reservation.refresh_from_db()
+        assert reservation.table == table
+
+    def test_edit_reservation_is_forbidden_for_other_user(self, client, reservation):
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        client.force_login(other_user)
+
+        response = client.get(reverse("booking:edit", args=[reservation.pk]))
+
+        assert response.status_code == 404
+
+    def test_edit_reservation_rejects_inactive(self, client, user, reservation):
+        reservation.status = Reservation.Status.CANCELLED
+        reservation.save()
+        client.force_login(user)
+
+        response = client.get(reverse("booking:edit", args=[reservation.pk]))
+
+        assert response.status_code == 302
+        assert response.url == reverse("booking:detail", args=[reservation.pk])
+
+    def test_cancel_reservation_post(self, client, user, reservation):
+        client.force_login(user)
+
+        response = client.post(reverse("booking:cancel", args=[reservation.pk]))
+
+        assert response.status_code == 302
+        assert response.url == reverse("booking:detail", args=[reservation.pk])
+        reservation.refresh_from_db()
+        assert reservation.status == Reservation.Status.CANCELLED
+        assert reservation.cancelled_at is not None
+
+    def test_cancel_reservation_requires_post(self, client, user, reservation):
+        client.force_login(user)
+
+        response = client.get(reverse("booking:cancel", args=[reservation.pk]))
+
+        assert response.status_code == 405
+
+    def test_cancel_reservation_is_forbidden_for_other_user(self, client, reservation):
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        client.force_login(other_user)
+
+        response = client.post(reverse("booking:cancel", args=[reservation.pk]))
+
+        assert response.status_code == 404
+        reservation.refresh_from_db()
+        assert reservation.status == Reservation.Status.PENDING
+
+    def test_profile_shows_reservations_and_actions(self, client, user, reservation):
+        client.force_login(user)
+
+        response = client.get(reverse("accounts:profile"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Мои брони" in content
+        assert "Основной зал" in content
+        assert "Ожидает подтверждения" in content
+        assert reverse("booking:edit", args=[reservation.pk]) in content
+        assert reverse("booking:cancel", args=[reservation.pk]) in content
+
+    def test_profile_shows_only_own_reservations(self, client, user, reservation):
+        other_user = User.objects.create_user(
+            email="other@example.com",
+            password="StrongPass123",
+        )
+        client.force_login(other_user)
+
+        response = client.get(reverse("accounts:profile"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "У вас пока нет броней" in content
+        assert reverse("booking:detail", args=[reservation.pk]) not in content

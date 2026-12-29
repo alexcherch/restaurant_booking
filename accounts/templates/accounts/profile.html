@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Личный кабинет — Ресторан{% endblock %}
+{% block title %}Личный кабинет — {{ site_settings.restaurant_name }}{% endblock %}
 
 {% block content %}
     <div class="container py-5">
@@ -11,7 +11,7 @@
                         <h1 class="h3 mb-2">Личный кабинет</h1>
                         <p class="text-muted mb-4">
                             Здравствуйте, <strong>{{ user.display_name }}</strong>!
-                            Здесь можно обновить контактные данные.
+                            Здесь можно обновить контактные данные и управлять бронями.
                         </p>
                         <form method="post" novalidate>
                             {% csrf_token %}
@@ -41,6 +41,87 @@
                             {% csrf_token %}
                             <button type="submit" class="btn btn-outline-danger w-100">Выйти</button>
                         </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mt-1">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h2 class="h4 mb-1">Мои брони</h2>
+                                <p class="text-muted mb-0 small">
+                                    История бронирований и управление активными бронями.
+                                </p>
+                            </div>
+                            <a href="{% url 'booking:create' %}" class="btn btn-warning">
+                                Забронировать столик
+                            </a>
+                        </div>
+
+                        {% if reservations %}
+                            <div class="table-responsive">
+                                <table class="table align-middle mb-0">
+                                    <thead>
+                                    <tr>
+                                        <th>Дата и время</th>
+                                        <th>Столик</th>
+                                        <th>Гостей</th>
+                                        <th>Статус</th>
+                                        <th class="text-end">Действия</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    {% for reservation in reservations %}
+                                        <tr>
+                                            <td>
+                                                {{ reservation.start_at|date:"d.m.Y H:i" }}–{{ reservation.end_at|time:"H:i" }}
+                                            </td>
+                                            <td>
+                                                №{{ reservation.table.number }} · {{ reservation.table.zone.name }}
+                                            </td>
+                                            <td>{{ reservation.guests }}</td>
+                                            <td>
+                                                <span class="badge {{ reservation.status_badge_class }}">
+                                                    {{ reservation.get_status_display }}
+                                                </span>
+                                            </td>
+                                            <td class="text-end">
+                                                <a href="{% url 'booking:detail' reservation.pk %}"
+                                                   class="btn btn-sm btn-outline-secondary">
+                                                    Подробнее
+                                                </a>
+                                                {% if reservation.pk in can_modify_ids %}
+                                                    <a href="{% url 'booking:edit' reservation.pk %}"
+                                                       class="btn btn-sm btn-outline-dark">
+                                                        Изменить
+                                                    </a>
+                                                    <form method="post"
+                                                          action="{% url 'booking:cancel' reservation.pk %}"
+                                                          class="d-inline"
+                                                          onsubmit="return confirm('Отменить бронь?');">
+                                                        {% csrf_token %}
+                                                        <button type="submit"
+                                                                class="btn btn-sm btn-outline-danger">
+                                                            Отменить
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="alert alert-light border text-muted mb-0">
+                                У вас пока нет броней.
+                                <a href="{% url 'booking:create' %}">Забронировать столик</a>.
+                            </div>
+                        {% endif %}
                     </div>
                 </div>
             </div>

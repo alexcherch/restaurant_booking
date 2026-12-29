@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -5,7 +7,10 @@ from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.generic import CreateView, UpdateView
+
+from core.models import SiteSettings
 
 from .forms import (
     EmailAuthenticationForm,
@@ -59,6 +64,24 @@ class ProfileView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
 
     def get_object(self, queryset=None):
         return self.request.user
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        reservations = list(
+            self.request.user.reservations.select_related(
+                "table",
+                "table__zone",
+            ).order_by("-start_at")
+        )
+        settings = SiteSettings.load()
+        cutoff = timezone.now() + timedelta(hours=settings.cancellation_deadline_hours)
+        context["reservations"] = reservations
+        context["can_modify_ids"] = {
+            reservation.pk
+            for reservation in reservations
+            if reservation.is_active and reservation.start_at >= cutoff
+        }
+        return context
 
 
 class UserPasswordChangeView(LoginRequiredMixin, PasswordChangeView):

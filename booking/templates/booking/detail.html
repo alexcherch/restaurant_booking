@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Бронь №{{ reservation.pk }} — {{ site_settings.restaurant_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-header text-white">
+        <div class="container py-5">
+            <h1 class="display-5 fw-bold mb-2">Бронь №{{ reservation.pk }}</h1>
+            <span class="badge {{ reservation.status_badge_class }} fs-6">
+                {{ reservation.get_status_display }}
+            </span>
+        </div>
+    </section>
+
+    <div class="container py-5">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h4 mb-4">Детали бронирования</h2>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4 text-muted">Дата и время</dt>
+                            <dd class="col-sm-8">
+                                {{ reservation.start_at|date:"d.m.Y H:i" }}–{{ reservation.end_at|time:"H:i" }}
+                            </dd>
+                            <dt class="col-sm-4 text-muted">Столик</dt>
+                            <dd class="col-sm-8">
+                                №{{ reservation.table.number }} · {{ reservation.table.zone.name }}
+                                (до {{ reservation.table.capacity }} чел.)
+                            </dd>
+                            <dt class="col-sm-4 text-muted">Гостей</dt>
+                            <dd class="col-sm-8">{{ reservation.guests }}</dd>
+                            <dt class="col-sm-4 text-muted">Комментарий</dt>
+                            <dd class="col-sm-8">{{ reservation.comment|default:"—" }}</dd>
+                            <dt class="col-sm-4 text-muted">Создана</dt>
+                            <dd class="col-sm-8">{{ reservation.created_at|date:"d.m.Y H:i" }}</dd>
+                            {% if reservation.cancelled_at %}
+                                <dt class="col-sm-4 text-muted">Отменена</dt>
+                                <dd class="col-sm-8">{{ reservation.cancelled_at|date:"d.m.Y H:i" }}</dd>
+                            {% endif %}
+                        </dl>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5 mb-3">Действия</h2>
+                        {% if reservation.is_active %}
+                            {% if can_modify %}
+                                <a href="{% url 'booking:edit' reservation.pk %}"
+                                   class="btn btn-outline-dark w-100 mb-2">
+                                    Изменить бронь
+                                </a>
+                                <form method="post" action="{% url 'booking:cancel' reservation.pk %}"
+                                      onsubmit="return confirm('Отменить бронь?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-outline-danger w-100 mb-2">
+                                        Отменить бронь
+                                    </button>
+                                </form>
+                            {% else %}
+                                <div class="alert alert-info small">
+                                    Изменение и отмена недоступны менее чем за
+                                    {{ site_settings.cancellation_deadline_hours }} ч до начала.
+                                    Свяжитесь с рестораном по телефону
+                                    <a href="tel:{{ site_settings.phone }}">{{ site_settings.phone }}</a>.
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                        <a href="{% url 'accounts:profile' %}" class="btn btn-link w-100">
+                            К моим броням
+                        </a>
+                        <a href="{% url 'booking:create' %}" class="btn btn-warning w-100">
+                            Забронировать ещё
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -13,8 +13,11 @@
                     <h1 class="display-4 fw-bold mb-3">{{ site_settings.hero_title }}</h1>
                     <p class="lead mb-4">{{ site_settings.hero_text }}</p>
                     {% if user.is_authenticated %}
-                        <a href="{% url 'accounts:profile' %}" class="btn btn-warning btn-lg">
-                            Перейти в личный кабинет
+                        <a href="{% url 'booking:create' %}" class="btn btn-warning btn-lg me-2">
+                            Забронировать столик
+                        </a>
+                        <a href="{% url 'accounts:profile' %}" class="btn btn-outline-light btn-lg">
+                            Личный кабинет
                         </a>
                     {% else %}
                         <a href="{% url 'accounts:register' %}" class="btn btn-warning btn-lg me-2">

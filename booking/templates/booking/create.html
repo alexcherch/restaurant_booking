@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}Бронирование столика — {{ site_settings.restaurant_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-header text-white">
+        <div class="container py-5">
+            <h1 class="display-5 fw-bold mb-2">Бронирование столика</h1>
+            <p class="lead mb-0">
+                Выберите дату, время и количество гостей — мы покажем свободные столики.
+            </p>
+        </div>
+    </section>
+
+    <div class="container py-5">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4 p-md-5">
+                        <h2 class="h4 mb-4">Параметры бронирования</h2>
+                        <form method="post" novalidate>
+                            {% csrf_token %}
+                            {% include "includes/form_errors.html" %}
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    {% include "includes/form_field.html" with field=form.date %}
+                                </div>
+                                <div class="col-md-6">
+                                    {% include "includes/form_field.html" with field=form.start_time %}
+                                </div>
+                                <div class="col-md-6">
+                                    {% include "includes/form_field.html" with field=form.guests %}
+                                </div>
+                                <div class="col-md-6">
+                                    {% include "includes/form_field.html" with field=form.zone %}
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-warning btn-lg mt-4">
+                                Показать свободные столики
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5 mb-3">Правила бронирования</h2>
+                        <ul class="text-muted mb-0 ps-3">
+                            <li class="mb-2">
+                                Часы работы: ежедневно
+                                {{ site_settings.working_hours_start|time:"H:i" }}–{{ site_settings.working_hours_end|time:"H:i" }}.
+                            </li>
+                            <li class="mb-2">
+                                Длительность брони — {{ settings.booking_duration_minutes }} мин.
+                            </li>
+                            <li class="mb-2">
+                                Бронировать можно на {{ settings.max_booking_days }} дней вперёд.
+                            </li>
+                            <li class="mb-2">
+                                Изменить или отменить бронь можно не позднее чем за
+                                {{ settings.cancellation_deadline_hours }} ч до начала.
+                            </li>
+                            <li>
+                                Одновременно у вас может быть не более
+                                {{ settings.max_active_reservations }} активных броней.
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

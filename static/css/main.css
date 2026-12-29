@@ -72,6 +72,11 @@ body {
     border-radius: 1rem;
 }
 
+.table-photo {
+    height: 180px;
+    object-fit: cover;
+}
+
 .gallery-item figcaption {
     margin-top: 0.5rem;
     color: #6c757d;
