@@ -253,3 +253,77 @@ class TestCoreAdmin:
         contact_message.refresh_from_db()
         assert contact_message.is_processed
         assert contact_message.processed_at is not None
+
+
+@pytest.mark.django_db
+def test_seed_demo_command_populates_all_sections(settings, tmp_path):
+    from django.core.management import call_command
+
+    from booking.models import Table, Zone
+
+    settings.MEDIA_ROOT = tmp_path
+
+    call_command("seed_demo")
+
+    site_settings = SiteSettings.load()
+    assert site_settings.restaurant_name == "Тёплый вечер"
+    assert site_settings.phone == "+7 (495) 123-45-67"
+    assert Service.objects.filter(is_active=True).count() == 5
+    assert TeamMember.objects.filter(is_active=True).count() == 3
+    assert Zone.objects.count() == 4
+    assert Table.objects.count() == 16
+    assert Table.objects.filter(zone__name="Банкетный зал", capacity__gte=12).exists()
+
+    gallery = list(GalleryImage.objects.all())
+    assert len(gallery) == 4
+    for image in gallery:
+        assert image.image.name.startswith("gallery/")
+        assert (tmp_path / image.image.name).exists()
+
+
+@pytest.mark.django_db
+def test_seed_demo_command_is_idempotent(settings, tmp_path):
+    from django.core.management import call_command
+
+    from booking.models import Table, Zone
+
+    settings.MEDIA_ROOT = tmp_path
+
+    call_command("seed_demo")
+    service_count = Service.objects.count()
+    team_count = TeamMember.objects.count()
+    zone_count = Zone.objects.count()
+    table_count = Table.objects.count()
+    gallery_files = sorted(path.name for path in (tmp_path / "gallery").iterdir())
+
+    call_command("seed_demo")
+
+    assert Service.objects.count() == service_count
+    assert TeamMember.objects.count() == team_count
+    assert Zone.objects.count() == zone_count
+    assert Table.objects.count() == table_count
+    assert GalleryImage.objects.count() == 4
+    assert sorted(path.name for path in (tmp_path / "gallery").iterdir()) == gallery_files
+
+
+@pytest.mark.django_db
+def test_seeded_public_pages_show_demo_content(client, settings, tmp_path):
+    from django.core.management import call_command
+
+    settings.MEDIA_ROOT = tmp_path
+    call_command("seed_demo")
+
+    home_response = client.get(reverse("core:home"))
+    about_response = client.get(reverse("core:about"))
+
+    assert home_response.status_code == 200
+    home_content = home_response.content.decode()
+    assert "Тёплый вечер" in home_content
+    assert "Банкеты и праздники" in home_content
+    assert "Винная карта" in home_content
+    assert about_response.status_code == 200
+    about_content = about_response.content.decode()
+    assert "Алексей Смирнов" in about_content
+    assert "Дмитрий Орлов" in about_content
+    assert "Главный зал" in about_content
+    assert "Столики у окна" in about_content
