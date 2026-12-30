@@ -13,7 +13,7 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
-RUN chown -R app:app /app
+RUN mkdir -p /app/staticfiles /app/media && chown -R app:app /app
 
 USER app
 

@@ -80,6 +80,37 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+## Production-запуск (Gunicorn + Nginx)
+
+Для запуска, близкого к production, подготовлен `docker-compose.prod.yml`:
+
+- `web` собирается из `Dockerfile`, выполняет `migrate`, `collectstatic` и запускает `gunicorn` (воркеры задаются `GUNICORN_WORKERS`);
+- `nginx` отдаёт статику из `/static/` и медиа из `/media/`, проксирует остальные запросы на `web:8000`;
+- порт приложения наружу публикует только `nginx` (`NGINX_PORT`, по умолчанию `80`), порт PostgreSQL не публикуется;
+- в контейнере принудительно задан `DEBUG=False`;
+- WhiteNoise подключён как резервный механизм раздачи статики.
+
+Перед запуском в `.env` укажите:
+
+```dotenv
+DEBUG=False
+ALLOWED_HOSTS=your-domain.ru,www.your-domain.ru
+CSRF_TRUSTED_ORIGINS=https://your-domain.ru,https://www.your-domain.ru
+SECRET_KEY=<длинная случайная строка>
+DB_PASSWORD=<надёжный пароль>
+```
+
+Запуск:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml exec web python manage.py seed_demo
+docker compose -f docker-compose.prod.yml exec web python manage.py createsuperuser
+```
+
+Для локальной проверки production-конфигурации можно задать `NGINX_PORT=8080` и открыть <http://127.0.0.1:8080/>.
+Для HTTPS рекомендуется терминировать TLS на внешнем reverse-proxy и передавать заголовок `X-Forwarded-Proto: https` (он уже учитывается в `config/settings.py`). Production-стек использует отдельные volume `postgres_data_prod`, `staticfiles` и `media`.
+
 ## Переменные окружения
 
 | Переменная | Назначение | Пример |
@@ -96,6 +127,7 @@ python manage.py runserver
 | `EMAIL_BACKEND` | Backend отправки писем | `django.core.mail.backends.console.EmailBackend` |
 | `DEFAULT_FROM_EMAIL` | Адрес отправителя | `noreply@restaurant-booking.local` |
 | `GUNICORN_WORKERS` | Количество воркеров Gunicorn | `2` |
+| `NGINX_PORT` | Внешний порт Nginx в `docker-compose.prod.yml` | `80` |
 
 ## Демо-данные
 
@@ -132,7 +164,7 @@ pytest -q --no-cov        # быстрый прогон
 
 Тесты покрывают модели и ограничения БД, формы, сервисы бронирования, права доступа, сценарии бронирования и личного кабинета, админку, обратную связь и команду `seed_demo`.
 
-CI настроен в `.github/workflows/ci.yml`: при push и pull request в `main`/`develop` запускаются ruff, `manage.py check`, проверка миграций и pytest с сервисом PostgreSQL 17.
+CI настроен в `.github/workflows/ci.yml`: при push и pull request в `main`/`develop` запускаются ruff, `manage.py check`, проверка миграций, `collectstatic` и pytest с сервисом PostgreSQL 17.
 
 ## Структура проекта
 
@@ -151,7 +183,9 @@ restaurant_booking/
 ├── media/                 # загруженные изображения (не коммитится)
 ├── Dockerfile
 ├── docker-compose.yml
-├── requirements.txt       # Django, gunicorn, Pillow, psycopg, python-dotenv
+├── docker-compose.prod.yml
+├── nginx/nginx.conf       # раздача static/media и проксирование на Gunicorn
+├── requirements.txt       # Django, gunicorn, Pillow, psycopg, python-dotenv, whitenoise
 ├── requirements-dev.txt   # + pytest, pytest-django, pytest-cov, ruff
 ├── .env.template
 └── pyproject.toml
